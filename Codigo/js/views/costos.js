@@ -108,7 +108,9 @@ async function _guardarCosto(container) {
   }
 
 
-  const producto = productoId ? productos.find(p => p.id === productoId) : null;
+  // Se lee aquí y no se recibe de render(): el handler no debe depender del alcance de la vista.
+  const catalogo = await getAll('productos');
+  const producto = productoId ? catalogo.find(p => p.id === productoId) : null;
   const concepto = producto ? `Gasto de ${producto.nombre}` : 'Gasto general';
 
   const nuevo = {
