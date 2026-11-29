@@ -11,6 +11,6 @@
 
 export const APP_VERSION = '4.0.1';
 
-export const BUILD = 31;
+export const BUILD = 32;
 
 export const CACHE_NAME = `tamalitos-v${BUILD}`;

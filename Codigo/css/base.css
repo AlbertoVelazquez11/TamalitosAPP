@@ -13,10 +13,10 @@
 html {
   /* Prevenir pull-to-refresh accidental en Safari standalone */
   overscroll-behavior-y: contain;
-  /* Altura dinámica real del viewport (sin el home indicator), con fallback */
+  /* Altura completa de la pantalla: el fondo del html pinta la franja que queda
+     tras el home indicator (por debajo del body, que usa 100dvh). */
   height: 100vh;
-  height: 100dvh;
-  /* Pinta también las zonas que el body no alcanza */
+  min-height: 100vh;
   background-color: var(--color-bg);
 }
 
