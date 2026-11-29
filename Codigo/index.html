@@ -14,7 +14,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <!-- black-translucent: la barra de estado de iOS queda superpuesta sobre la app -->
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!--
+    default (no black-translucent): iOS reserva su espacio para la barra de estado.
+    Con black-translucent el contenido se mete debajo, el encabezado se ve borroso
+    por la capa translúcida, y abajo queda una franja sin pintar.
+  -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="TamalitosAPP">
   <meta name="format-detection" content="telephone=no">
   <meta name="application-name" content="TamalitosAPP">

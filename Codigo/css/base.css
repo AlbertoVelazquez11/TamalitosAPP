@@ -15,8 +15,11 @@ html {
   overscroll-behavior-y: contain;
   /* Altura real en iOS sin contar barra de Safari */
   height: -webkit-fill-available;
-  /* Fondo de respaldo: evita franja blanca abajo en iOS */
+  /* Fondo en el elemento raíz: pinta también las zonas de safe-area que el
+     body (position: fixed) no alcanza. Sin esto queda una franja clara abajo. */
   background-color: var(--color-bg);
+  min-height: 100%;
+  min-height: -webkit-fill-available;
 }
 
 body {
@@ -25,7 +28,10 @@ body {
   font-weight: var(--font-weight-normal);
   line-height: 1.5;
   color: var(--color-text);
-  background: var(--gradient-bg, var(--color-bg));
+  /* color de respaldo antes del gradiente: si el gradiente no alcanza a pintar
+     la safe-area inferior, no aparece blanco. */
+  background-color: var(--color-bg);
+  background-image: var(--gradient-bg, none);
 
   /* iOS: fijar el body para que el scroll sea interno */
   position: fixed;
