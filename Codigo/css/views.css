@@ -806,6 +806,14 @@
   min-width: 0;
 }
 
+/* Una nota larga sin espacios no se rompe sola y desborda la tarjeta (y con
+   overflow-x: hidden en #app, recorta el botón y el total a la derecha). */
+.costo-card__meta span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .costo-card__monto {
   font-size: var(--font-size-base);
   font-weight: var(--font-weight-bold);

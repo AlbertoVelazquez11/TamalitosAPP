@@ -13,13 +13,11 @@
 html {
   /* Prevenir pull-to-refresh accidental en Safari standalone */
   overscroll-behavior-y: contain;
-  /* Altura real en iOS sin contar barra de Safari */
-  height: -webkit-fill-available;
-  /* Fondo en el elemento raíz: pinta también las zonas de safe-area que el
-     body (position: fixed) no alcanza. Sin esto queda una franja clara abajo. */
+  /* Altura dinámica real del viewport (sin el home indicator), con fallback */
+  height: 100vh;
+  height: 100dvh;
+  /* Pinta también las zonas que el body no alcanza */
   background-color: var(--color-bg);
-  min-height: 100%;
-  min-height: -webkit-fill-available;
 }
 
 body {
@@ -37,8 +35,8 @@ body {
   position: fixed;
   inset: 0;
   width: 100%;
-  /* Sin height fijo: `inset: 0` estira el body al viewport real.
-     `height: 100%` dejaba una franja blanca abajo en iOS. */
+  height: 100vh;
+  height: 100dvh; /* el viewport real visible; el home indicator queda fuera */
   overflow: hidden;
 
   /* Suavizar transición de tema */
