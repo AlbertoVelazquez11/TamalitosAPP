@@ -11,7 +11,7 @@ import { store, guardarConfig } from '../store.js';
 import { modal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
 import { esc, generarId } from '../utils.js';
-import { navegarAtras } from '../router.js';
+import { navegar } from '../router.js';
 import { icon } from '../components/icons.js';
 
 export async function render(container) {
@@ -33,7 +33,7 @@ export async function render(container) {
     </div>
   `;
 
-  container.querySelector('#btn-back').addEventListener('click', navegarAtras);
+  container.querySelector('#btn-back').addEventListener('click', () => navegar('insumos-costos', { reemplazar: true }));
   container.querySelector('#btn-nuevo').addEventListener('click', () => _abrirNuevo(container));
 
   await _renderLista(container);

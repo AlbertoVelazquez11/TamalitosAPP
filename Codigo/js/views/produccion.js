@@ -15,7 +15,7 @@ import { getAll, guardarProduccion } from '../db.js';
 import { modal }     from '../components/modal.js';
 import { toast }     from '../components/toast.js';
 import { esc } from '../utils.js';
-import { navegar, navegarAtras } from '../router.js';
+import { navegar } from '../router.js';
 import { icon } from '../components/icons.js';
 
 export async function render(container) {
@@ -29,7 +29,7 @@ export async function render(container) {
     </div>
   `;
 
-  container.querySelector('#btn-back').addEventListener('click', navegarAtras);
+  container.querySelector('#btn-back').addEventListener('click', () => navegar('insumos-costos', { reemplazar: true }));
 
   // Confirmación inicial
   const ok = await modal.confirmar(
@@ -157,7 +157,7 @@ async function _confirmarProduccion(container, productos) {
       costoTotal,
     });
     toast.success(`Producción registrada: ${cantidadProducida} × ${producto?.nombre ?? ''}`);
-    navegar('insumos-costos'); // volver al menú anterior
+    navegar('insumos-costos', { reemplazar: true }); // volver al menú sin engordar el historial
   } catch (e) {
     console.error('[Producción] Error al guardar:', e);
     toast.error('Error al registrar la producción.');

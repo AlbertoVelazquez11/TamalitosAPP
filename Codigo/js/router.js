@@ -52,8 +52,14 @@ const getApp = () => document.getElementById('app');
  * Navega a una ruta cambiando el hash de la URL.
  * @param {string} ruta — Ej: 'venta', 'historial', '' (home)
  */
-export function navegar(ruta) {
-  window.location.hash = ruta ? `/${ruta}` : '/';
+export function navegar(ruta, { reemplazar = false } = {}) {
+  const destino = `#${ruta ? `/${ruta}` : '/'}`;
+  if (reemplazar) {
+    // Reemplaza la entrada actual: no engorda el historial ni obliga a recorrerlo.
+    window.location.replace(destino);
+    return;
+  }
+  window.location.hash = destino.slice(1);
 }
 
 /**

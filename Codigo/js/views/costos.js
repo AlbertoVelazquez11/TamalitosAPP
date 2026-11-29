@@ -16,7 +16,7 @@ import { getAll, put, remove, getById, getCostosPorFecha, aplicarMovimiento, get
 import { toast } from '../components/toast.js';
 import { modal } from '../components/modal.js';
 import { esc, formatMXN, hoy, generarId, formatFecha, formatCantidad } from '../utils.js';
-import { navegarAtras } from '../router.js';
+import { navegar } from '../router.js';
 import { icon } from '../components/icons.js';
 
 export async function render(container) {
@@ -74,7 +74,7 @@ export async function render(container) {
     </div>
   `;
 
-  container.querySelector('#btn-back').addEventListener('click', navegarAtras);
+  container.querySelector('#btn-back').addEventListener('click', () => navegar('insumos-costos', { reemplazar: true }));
   container.querySelector('#btn-guardar-costo').addEventListener('click', () => _guardarCosto(container));
 
   await _renderHistorial(container);

@@ -15,7 +15,7 @@ import { modal }               from '../components/modal.js';
 import { toast }               from '../components/toast.js';
 import { crearSwipeItem }      from '../components/swipe-item.js';
 import { esc, formatMXN, formatFecha, hoy, ahoraHora, generarId } from '../utils.js';
-import { navegarAtras }        from '../router.js';
+import { navegar }        from '../router.js';
 import { icon }                from '../components/icons.js';
 import { store }               from '../store.js';
 
@@ -68,7 +68,7 @@ export async function render(container) {
     </div>
   `;
 
-  container.querySelector('#btn-back').addEventListener('click', navegarAtras);
+  container.querySelector('#btn-back').addEventListener('click', () => navegar('insumos-costos', { reemplazar: true }));
   container.querySelector('#btn-nuevo-pedido').addEventListener('click', () => _abrirFormulario(null, container));
 
   for (const f of FILTROS) {

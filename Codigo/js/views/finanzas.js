@@ -17,7 +17,7 @@ import {
 import { modal }           from '../components/modal.js';
 import { toast }           from '../components/toast.js';
 import { esc, formatMXN, formatFecha } from '../utils.js';
-import { navegarAtras }    from '../router.js';
+import { navegar }    from '../router.js';
 import { icon } from '../components/icons.js';
 
 const ICONO_MOV = {
@@ -69,7 +69,7 @@ export async function render(container) {
     </div>
   `;
 
-  container.querySelector('#btn-back').addEventListener('click', navegarAtras);
+  container.querySelector('#btn-back').addEventListener('click', () => navegar('insumos-costos', { reemplazar: true }));
   container.querySelector('#btn-ajustar-caja').addEventListener('click', () => _abrirAjustarCaja(container));
   container.querySelector('#btn-aportar-fondo').addEventListener('click', () => _abrirAportarFondo(container));
 
