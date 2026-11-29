@@ -80,6 +80,19 @@ body::after {
   padding-right: max(var(--space-4), var(--safe-right));
 }
 
+/* Cinturón de seguridad contra desbordes horizontales en iPhone: si algún
+   contenido se pasa del ancho, se recorta en lugar de arrastrar toda la
+   pantalla a la derecha. */
+#app { overflow-x: hidden; }
+.card,
+.form-input,
+.form-select,
+.form-textarea,
+.list-item,
+.costo-card {
+  max-width: 100%;
+}
+
 /* Las vistas controlan su propio padding interno si lo necesitan */
 .view {
   min-height: 100%;

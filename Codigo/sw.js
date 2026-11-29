@@ -8,7 +8,7 @@
  * scripts/sync-sw.js en cada despliegue; no se sube a mano.
  */
 
-const CACHE_NAME = 'tamalitos-v27';
+const CACHE_NAME = 'tamalitos-v28';
 
 // Recursos del app shell que se precachean en la instalación.
 // El SW debe poder servir la app completa sin ninguna petición a la red.
