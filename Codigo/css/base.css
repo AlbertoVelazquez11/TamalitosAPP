@@ -50,6 +50,20 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Banda del home indicator: iOS deja sin pintar el área bajo el body
+   (position: fixed) y se veía blanca. Se pinta con el color de la app. */
+body::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: env(safe-area-inset-bottom, 0px);
+  background-color: var(--color-bg);
+  pointer-events: none;
+  z-index: 0;
+}
+
 /* ── CONTENEDOR PRINCIPAL DE LA SPA ─────────────────────────
    Único elemento scrolleable de la app.
    El router reemplaza el contenido de #app sin recargar.    */

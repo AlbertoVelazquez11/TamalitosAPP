@@ -84,6 +84,29 @@ test('hay vistas que revisar', () => {
 });
 
 for (const archivo of archivos) {
+  test(`${archivo}: los querySelector usan ids que existen en la vista`, () => {
+    const texto = fs.readFileSync(path.join(VISTAS, archivo), 'utf8');
+
+    // ids que la vista declara en su propio markup
+    const declarados = new Set();
+    for (const m of texto.matchAll(/id=["']([\w-]+)["']/g)) declarados.add(m[1]);
+    for (const m of texto.matchAll(/id=["']([\w-]+)["']/g)) declarados.add(m[1]);
+
+    // ids que la vista intenta consultar
+    const consultados = new Set();
+    for (const m of texto.matchAll(/querySelector\(\s*['"]#([\w-]+)['"]/g)) consultados.add(m[1]);
+    for (const m of texto.matchAll(/getElementById\(\s*['"]([\w-]+)['"]/g)) consultados.add(m[1]);
+
+    // ids que viven en index.html, no en la vista
+    const GLOBALES = new Set(['app', 'toast-container']);
+    const inexistentes = [...consultados]
+      .filter(id => !declarados.has(id) && !GLOBALES.has(id))
+      .sort();
+    assert.deepEqual(inexistentes, [], `${archivo}: consulta ids que no existen en su markup: ${inexistentes.join(', ')}`);
+  });
+}
+
+for (const archivo of archivos) {
   test(`${archivo}: ninguna función usa variables locales de render()`, () => {
     const texto = fs.readFileSync(path.join(VISTAS, archivo), 'utf8');
     const firma = texto.search(/export\s+(?:async\s+)?function\s+render\s*\(/);

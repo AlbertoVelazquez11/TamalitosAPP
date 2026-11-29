@@ -800,6 +800,10 @@
   align-items: center;
   gap: var(--space-2);
   margin-top: 2px;
+  /* Sin wrap, la fila de metadatos empujaba el ancho de la tarjeta y generaba
+     scroll horizontal en iPhone. */
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .costo-card__monto {

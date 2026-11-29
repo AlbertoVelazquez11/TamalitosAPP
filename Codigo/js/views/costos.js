@@ -148,12 +148,13 @@ async function _guardarCosto(container) {
 
   toast.success(`Gasto "${concepto}" registrado — ${formatMXN(monto)}`);
 
-  // Limpiar el formulario (mantener fecha)
-  container.querySelector('#c-concepto').value = '';
-  container.querySelector('#c-monto').value    = '';
-  container.querySelector('#c-notas').value    = '';
-  container.querySelector('#c-cantidad').value = '';
-  container.querySelector('#c-concepto').focus();
+  // Limpiar el formulario (se mantienen fecha y producto para capturar varios seguidos).
+  // Sólo campos que existen: si se toca un id eliminado, el throw corta el refresco del historial.
+  const montoInput = container.querySelector('#c-monto');
+  const notasInput = container.querySelector('#c-notas');
+  if (montoInput) montoInput.value = '';
+  if (notasInput) notasInput.value = '';
+  montoInput?.focus();
 
   // Actualizar historial
   await _renderHistorial(container);
