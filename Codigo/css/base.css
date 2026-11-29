@@ -102,6 +102,7 @@ body::after {
   min-height: 100%;
   display: flex;
   flex-direction: column;
+  width: 100%;        /* ancho definido: evita que como flex-item se estire al contenido */
   max-width: 600px;   /* Legible también en iPad */
   margin: 0 auto;
 }
