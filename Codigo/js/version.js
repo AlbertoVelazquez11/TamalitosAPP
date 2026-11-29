@@ -9,7 +9,7 @@
  *   subir el cache a mano ni olvidarlo.
  */
 
-export const APP_VERSION = '4.0.0';
+export const APP_VERSION = '4.0.1';
 
 export const BUILD = 26;
 
