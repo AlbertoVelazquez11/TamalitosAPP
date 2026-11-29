@@ -89,6 +89,12 @@ body::after {
 .list-item,
 .costo-card {
   max-width: 100%;
+  min-width: 0; /* en flex, min-width:auto las fijaba a su contenido más ancho */
+}
+
+/* Hijos directos de .view (flex column): se encogen al ancho real de la vista. */
+.view > * {
+  min-width: 0;
 }
 
 /* Las vistas controlan su propio padding interno si lo necesitan */
