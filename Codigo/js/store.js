@@ -262,6 +262,10 @@ export function cargarConfig() {
       config.syncApiKey = null;
       cambiado = true;
     }
+    if (config.syncWorkspaceCode === undefined) {
+      config.syncWorkspaceCode = null;
+      cambiado = true;
+    }
     if (config.sheetsUrl === undefined) {
       config.sheetsUrl = null;
       cambiado = true;
@@ -341,6 +345,7 @@ function _configDefault() {
     telegramChatId:    null,        // chat_id destino (opcional)
     syncWorkerUrl:     null,        // URL del Worker para sync R2
     syncApiKey:        null,        // API key compartida (opcional)
+    syncWorkspaceCode: null,        // código de equipo compartido (workspace v5)
     sheetsUrl:         null,        // URL /exec del Apps Script de Google Sheets
     sheetsToken:       null,        // token compartido con el Apps Script
     ultimaSyncSheets:  null,        // ISO de la última sincronización con Sheets

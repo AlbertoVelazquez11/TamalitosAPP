@@ -16,10 +16,10 @@ import {
   restaurarRespaldo,
   enviarRespaldoTelegram,
   enviarCSVTelegram,
-  sincronizarNube,
   restaurarDeNube,
 } from '../export.js';
 import { sincronizarSheets } from '../sheets.js';
+import { syncNube } from '../db/sync.js';
 
 export async function render(container) {
   const { config } = store.getState();
@@ -354,13 +354,20 @@ function _abrirModalSync(container) {
     titulo: 'Sincronizar en la nube',
     contenido: `
       <p class="text-sm text-muted" style="margin-bottom: var(--space-3);">
-        Guardá y restaurá tus datos en la nube (R2) mediante el Worker proxy.
+        Sincronización incremental (Cloudflare D1). Ingresá la URL del Worker,
+        la API key y el código de equipo que usás en todos los dispositivos.
       </p>
       <div class="form-group">
         <label class="form-label" for="sync-worker-url">URL del Worker</label>
         <input id="sync-worker-url" type="text" class="form-input"
                value="${esc(config.syncWorkerUrl ?? '')}"
                placeholder="https://tu-worker.workers.dev" autocomplete="off">
+      </div>
+      <div class="form-group" style="margin-top: var(--space-3);">
+        <label class="form-label" for="sync-workspace-code">Código de equipo</label>
+        <input id="sync-workspace-code" type="text" class="form-input"
+               value="${esc(config.syncWorkspaceCode ?? '')}"
+               placeholder="p. ej. TAMALES1" autocomplete="off">
       </div>
       <div class="form-group" style="margin-top: var(--space-3);">
         <label class="form-label" for="sync-api-key">API key <span class="text-muted">(obligatoria para sincronizar)</span></label>
@@ -372,13 +379,18 @@ function _abrirModalSync(container) {
     botones: [
       { texto: 'Cancelar', clase: 'btn-ghost', accion: () => cerrar() },
       { texto: 'Guardar', clase: 'btn-primary', accion: () => {
-        const workerUrl = document.getElementById('sync-worker-url')?.value.trim();
-        const apiKey    = document.getElementById('sync-api-key')?.value.trim();
+        const workerUrl     = document.getElementById('sync-worker-url')?.value.trim();
+        const workspaceCode = document.getElementById('sync-workspace-code')?.value.trim();
+        const apiKey        = document.getElementById('sync-api-key')?.value.trim();
         if (!workerUrl) {
           toast.error('Ingresa la URL del Worker.');
           return;
         }
-        guardarConfig({ syncWorkerUrl: workerUrl, syncApiKey: apiKey || null });
+        if (!workspaceCode) {
+          toast.error('Ingresa el código de equipo.');
+          return;
+        }
+        guardarConfig({ syncWorkerUrl: workerUrl, syncWorkspaceCode: workspaceCode, syncApiKey: apiKey || null });
         toast.success('Sincronización configurada.');
         cerrar();
         const btn = container.querySelector('#btn-config-sync');
@@ -393,7 +405,7 @@ async function _sincronizar(container) {
   btn.disabled = true;
   btn.textContent = '⏳ Sincronizando…';
   try {
-    const resultado = await sincronizarNube();
+    const resultado = await syncNube();
     if (resultado.ok) {
       toast.success('Datos sincronizados en la nube.');
     } else {
@@ -598,10 +610,13 @@ function _mensajeErrorNube(error, description) {
   }
   const mensajes = {
     sin_worker_url:      'Falta la URL del Worker.',
+    sin_config:          'Falta configurar la sincronización (URL, API key y código de equipo).',
     bot_token_missing:   'El Worker no tiene el token del bot (TELEGRAM_BOT_TOKEN).',
     chat_id_missing:     'Falta el Chat ID. Ponelo en Configuración o en el Worker (TELEGRAM_CHAT_ID).',
     document_missing:    'Error interno: no se generó el archivo.',
     unauthorized:        'El Worker rechazó la solicitud (API key inválida).',
+    workspace_invalido:  'El código de equipo no es válido.',
+    workspace_no_autorizado: 'El Worker no acepta ese código de equipo.',
     not_found:           'La URL del Worker no responde. Revisá que sea la URL base.',
     method_not_allowed:  'El Worker no acepta el método.',
     telegram_unreachable: 'El Worker no pudo contactar a Telegram.',
@@ -609,7 +624,9 @@ function _mensajeErrorNube(error, description) {
     no_snapshot:         'No hay ningún respaldo en la nube todavía.',
     empty_body:          'El respaldo está vacío.',
     invalid_json:        'El respaldo no es un JSON válido.',
+    invalid_body:        'El Worker no entendió los datos enviados.',
     r2_error:            'Error del almacenamiento en la nube (R2).',
+    d1_error:            'Error del almacenamiento en la nube (D1).',
     respuesta_invalida:  'La nube devolvió un respaldo inválido.',
   };
   return mensajes[error] || description || `Error: ${error || 'desconocido'}`;

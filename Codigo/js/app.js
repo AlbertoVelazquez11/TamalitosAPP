@@ -12,6 +12,7 @@
 
 import { cargarConfig, store }    from './store.js';
 import { openDB }                 from './db.js';
+import { initSync }               from './db/sync.js';
 import { initRouter }             from './router.js';
 
 // openDB es lazy-singleton, pero la llamamos aquí para inicializar
@@ -88,7 +89,10 @@ async function main() {
   // 4. Inicializar el router (monta la vista según el hash actual)
   initRouter();
 
-  // 5. Registrar Service Worker
+  // 5. Sincronización en la nube (offline-first: no bloquea el arranque)
+  initSync();
+
+  // 6. Registrar Service Worker
   registrarSW();
 
   console.log('[App] Inicialización completa.');
