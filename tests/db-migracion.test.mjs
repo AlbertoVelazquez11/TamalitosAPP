@@ -55,7 +55,7 @@ test('abrir con la app nueva migra a la última versión conservando los datos',
   const mod = await import('../Codigo/js/db.js');
   const db = await mod.openDB();
 
-  assert.equal(db.version, 9, 'DB_VERSION debe subir a 9');
+  assert.equal(db.version, 10, 'DB_VERSION debe subir a 10');
 
   const clientes = await mod.getAll('clientes');
   assert.equal(clientes.length, 2, 'no se deben perder clientes en la migración');
@@ -124,4 +124,18 @@ test('los stores que no existían se crean completos en la base migrada', async 
                           'recetas', 'perfiles', 'finanzas', 'movimientosFinanzas', 'clientes', 'pedidos']) {
     assert.ok(nombres.includes(esperado), `falta el store ${esperado}`);
   }
+  assert.ok(nombres.includes('syncOutbox'), 'falta el store syncOutbox');
+});
+
+test('la migración v10 backfillea updatedAt en los registros viejos', async () => {
+  const mod = await import('../Codigo/js/db.js');
+  await mod.openDB();
+
+  const costos = await mod.getAll('costos');
+  assert.ok(costos.length > 0);
+  assert.ok(costos[0].updatedAt, 'los costos migrados deben tener updatedAt canónico');
+
+  const insumos = await mod.getAll('insumos');
+  assert.ok(insumos.length > 0);
+  assert.ok(insumos[0].updatedAt, 'los insumos migrados deben tener updatedAt canónico');
 });
