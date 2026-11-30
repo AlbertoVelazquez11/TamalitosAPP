@@ -608,6 +608,10 @@ function _mensajeErrorNube(error, description) {
   if (error === 'telegram_error' && description) {
     return `Telegram rechazó el envío: ${description}`;
   }
+  if ((error === 'd1_error' || error === 'r2_error') && description) {
+    const capa = error === 'd1_error' ? 'D1' : 'R2';
+    return `Error del almacenamiento en la nube (${capa}): ${description}`;
+  }
   const mensajes = {
     sin_worker_url:      'Falta la URL del Worker.',
     sin_config:          'Falta configurar la sincronización (URL, API key y código de equipo).',
