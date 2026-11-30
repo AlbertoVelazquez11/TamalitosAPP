@@ -1,0 +1,28 @@
+# TamalitosAPP — Worker de sincronización en la nube (D1)
+#
+# Endpoints:
+#   POST /sync/push       → aplica el outbox (upsert + tombstones) con LWW
+#   GET  /sync/pull       → devuelve deltas con updatedAt > cursor
+#   POST /sync/bootstrap  → carga inicial completa (migración)
+#   GET  /health          → chequeo de vida
+#
+# Setup:
+#   1. npx wrangler d1 create tamalitos-sync
+#      → copiá el database_id que imprime y pegálo en [[d1_databases]].database_id
+#   2. npx wrangler d1 execute tamalitos-sync --file=./schema.sql --remote
+#   3. npx wrangler secret put SYNC_API_KEY   # clave compartida PWA <-> Worker
+#   4. (opcional) npx wrangler secret put ALLOWED_WORKSPACES  # "CODIGO1,CODIGO2"
+#   5. npx wrangler deploy
+
+name = "tamalitos-sync"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tamalitos-sync"
+# Reemplazar por el id real que imprime `wrangler d1 create`.
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+# Sin variables obligatorias. La API key y la lista opcional de workspaces van como secrets.
