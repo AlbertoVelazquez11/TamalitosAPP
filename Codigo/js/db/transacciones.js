@@ -2,8 +2,14 @@
  * transacciones.js — Ventas completas, producción y cancelaciones.
  *
  * Parte del módulo db (ver db.js, que reexporta la API pública).
+ *
+ * v5: el stock ya no se ajusta a mano dentro de cada transacción; se recalcula
+ * desde los eventos de producción/venta (ver stock.js). Cada escritura también
+ * se encola en el outbox para la sincronización en la nube.
  */
 import { openDB } from './schema.js';
+import { enqueueOutbox } from './outbox.js';
+import { recalcularStock } from './stock.js';
 import { aplicarMovimiento } from './finanzas.js';
 import { hoy } from '../utils.js';
 
@@ -17,51 +23,55 @@ import { hoy } from '../utils.js';
 export async function guardarVentaCompleta(venta, detalles) {
   const db = await openDB();
 
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(['ventas', 'detalleVenta', 'productos'], 'readwrite');
+  const ahora   = new Date();
+  const iso     = ahora.toISOString();
+  const ventaId = `venta_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+
+  const ventaRecord = {
+    ...venta,
+    id:        ventaId,
+    creadoEn:  iso,
+    updatedAt: iso,
+  };
+
+  const detRecords = detalles.map((det, idx) => ({
+    ...det,
+    id:        `det_${ventaId}_${idx}`,
+    ventaId:   ventaId,
+    creadoEn:  iso,
+    updatedAt: iso,
+  }));
+
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(['ventas', 'detalleVenta'], 'readwrite');
     tx.onerror = () => reject(tx.error);
 
-    const ahora    = new Date();
-    const ventaId  = `venta_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-
-    const ventaRecord = {
-      ...venta,
-      id:        ventaId,
-      creadoEn:  ahora.toISOString(),
-    };
-
-    // Guardar cabecera
     tx.objectStore('ventas').put(ventaRecord);
-
-    // Guardar cada línea del pedido + descontar stock del producto
-    const storeProductos = tx.objectStore('productos');
-    detalles.forEach((det, idx) => {
-      const detRecord = {
-        ...det,
-        id:      `det_${ventaId}_${idx}`,
-        ventaId: ventaId,
-      };
+    for (const detRecord of detRecords) {
       tx.objectStore('detalleVenta').put(detRecord);
+    }
 
-      // Descontar stock (permite quedar en negativo)
-      const req = storeProductos.get(det.productoId);
-      req.onsuccess = () => {
-        const prod = req.result;
-        if (prod) {
-          prod.cantidad = (prod.cantidad ?? 0) - det.cantidad;
-          storeProductos.put(prod);
-        }
-      };
-    });
-
-    tx.oncomplete = () => resolve(ventaId);
+    tx.oncomplete = () => resolve();
   });
+
+  // Encadenar los eventos para sync y recalcular stock (tras el commit).
+  await enqueueOutbox({ store: 'ventas', recordId: ventaId, operacion: 'put', payload: ventaRecord, updatedAt: iso });
+  for (const detRecord of detRecords) {
+    await enqueueOutbox({ store: 'detalleVenta', recordId: detRecord.id, operacion: 'put', payload: detRecord, updatedAt: iso });
+  }
+
+  const afectados = [...new Set(detalles.map((d) => d.productoId))];
+  for (const productoId of afectados) {
+    await recalcularStock(productoId);
+  }
+
+  return ventaId;
 }
 
 /**
  * Guarda una producción en una transacción atómica:
- *   - Suma la cantidad producida al producto.
  *   - Guarda el histórico en 'producciones'.
+ *   - El stock del producto se recalcula desde los eventos (no se suma a mano).
  *
  * @param {Object} produccion
  * @param {string} produccion.productoId
@@ -73,38 +83,33 @@ export async function guardarVentaCompleta(venta, detalles) {
 export async function guardarProduccion({ productoId, nombreProducto, cantidadProducida, costoTotal = 0 }) {
   const db = await openDB();
 
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(['productos', 'producciones'], 'readwrite');
+  const ahora = new Date();
+  const iso   = ahora.toISOString();
+  const id    = `produccion_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+
+  const produccion = {
+    id,
+    productoId,
+    nombreProducto,
+    cantidadProducida,
+    insumosUsados: [],
+    costoTotal: Number(costoTotal) > 0 ? Number(costoTotal) : 0,
+    fecha:     hoy(),
+    creadoEn:  iso,
+    updatedAt: iso,
+  };
+
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(['producciones'], 'readwrite');
     tx.onerror = () => reject(tx.error);
-
-    const ahora    = new Date();
-    const id       = `produccion_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-    const storeProductos = tx.objectStore('productos');
-
-    // Sumar producto
-    const reqProd = storeProductos.get(productoId);
-    reqProd.onsuccess = () => {
-      const prod = reqProd.result;
-      if (prod) {
-        prod.cantidad = (prod.cantidad ?? 0) + cantidadProducida;
-        storeProductos.put(prod);
-      }
-    };
-
-    // Guardar histórico
-    tx.objectStore('producciones').put({
-      id,
-      productoId,
-      nombreProducto,
-      cantidadProducida,
-      insumosUsados: [],
-      costoTotal: Number(costoTotal) > 0 ? Number(costoTotal) : 0,
-      fecha:     hoy(),
-      creadoEn:  ahora.toISOString(),
-    });
-
-    tx.oncomplete = () => resolve(id);
+    tx.objectStore('producciones').put(produccion);
+    tx.oncomplete = () => resolve();
   });
+
+  await enqueueOutbox({ store: 'producciones', recordId: id, operacion: 'put', payload: produccion, updatedAt: iso });
+  await recalcularStock(productoId);
+
+  return id;
 }
 
 /**
@@ -116,10 +121,12 @@ export async function guardarProduccion({ productoId, nombreProducto, cantidadPr
 export async function cancelarVenta(ventaId, motivo) {
   const db = await openDB();
 
-  let restarCaja = 0; // monto a descontar de Caja si la venta estaba pagada
+  let restarCaja = 0;
+  let ventaActualizada = null;
+  let productoIds = [];
 
   await new Promise((resolve, reject) => {
-    const tx = db.transaction(['ventas', 'detalleVenta', 'productos'], 'readwrite');
+    const tx = db.transaction(['ventas', 'detalleVenta'], 'readwrite');
     tx.onerror = () => reject(tx.error);
 
     // Marcar venta como cancelada
@@ -135,32 +142,31 @@ export async function cancelarVenta(ventaId, motivo) {
         restarCaja = venta.total || 0;
       }
 
+      const ahora = new Date().toISOString();
       venta.estado            = 'cancelada';
       venta.motivoCancelacion = motivo;
-      venta.actualizadoEn     = new Date().toISOString();
+      venta.actualizadoEn     = ahora;
+      venta.updatedAt         = ahora;
+      ventaActualizada = venta;
       storeVentas.put(venta);
     };
 
-    // Restaurar stock de los productos vendidos
+    // Capturar los productos afectados para recalcular stock después del commit.
     const storeDetalles = tx.objectStore('detalleVenta');
     const reqDetalles   = storeDetalles.index('ventaId').getAll(ventaId);
     reqDetalles.onsuccess = () => {
-      const detalles       = reqDetalles.result || [];
-      const storeProductos = tx.objectStore('productos');
-      for (const d of detalles) {
-        const reqProd = storeProductos.get(d.productoId);
-        reqProd.onsuccess = () => {
-          const prod = reqProd.result;
-          if (prod) {
-            prod.cantidad = (prod.cantidad ?? 0) + d.cantidad;
-            storeProductos.put(prod);
-          }
-        };
-      }
+      productoIds = (reqDetalles.result || []).map((d) => d.productoId);
     };
 
     tx.oncomplete = () => resolve();
   });
+
+  if (!ventaActualizada) return;
+
+  await enqueueOutbox({ store: 'ventas', recordId: ventaId, operacion: 'put', payload: ventaActualizada, updatedAt: ventaActualizada.updatedAt });
+  for (const productoId of new Set(productoIds)) {
+    await recalcularStock(productoId);
+  }
 
   // Descontar de Caja si la venta cancelada había sumado dinero
   if (restarCaja > 0) {

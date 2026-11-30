@@ -5,6 +5,7 @@
  */
 import { openDB } from './schema.js';
 import { getAll, getById } from './core.js';
+import { enqueueOutbox } from './outbox.js';
 import { hoy } from '../utils.js';
 
 // ══════════════════════════════════════════════════════════
@@ -30,24 +31,27 @@ export async function getFinanzas() {
 export async function ajustarCaja(nuevoValor) {
   const db = await openDB();
 
-  return new Promise((resolve, reject) => {
+  const { finRecord, movRecord } = await new Promise((resolve, reject) => {
     const tx = db.transaction(['finanzas', 'movimientosFinanzas'], 'readwrite');
     tx.onerror   = () => reject(tx.error);
     tx.onabort   = () => reject(tx.error ?? new Error('Transacción abortada'));
 
     const storeFin = tx.objectStore('finanzas');
     const storeMov = tx.objectStore('movimientosFinanzas');
-    let ajustada = null;
+    let finRecord = null;
+    let movRecord = null;
 
     const reqFin = storeFin.get(FINANZAS_ID);
     reqFin.onsuccess = () => {
+      const ahora = new Date().toISOString();
       const fin = reqFin.result ?? { id: FINANZAS_ID, caja: 0, fondo: 0 };
       fin.caja = nuevoValor;
-      fin.actualizadoEn = new Date().toISOString();
-      ajustada = fin;
+      fin.actualizadoEn = ahora;
+      fin.updatedAt = ahora;
+      finRecord = fin;
 
       storeFin.put(fin);
-      storeMov.put({
+      movRecord = {
         id:       `mov_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         tipo:     'ajusteCaja',
         monto:    nuevoValor,
@@ -56,12 +60,19 @@ export async function ajustarCaja(nuevoValor) {
         concepto: 'Ajuste manual de Caja',
         refId:    null,
         fecha:    hoy(),
-        creadoEn: new Date().toISOString(),
-      });
+        creadoEn: ahora,
+        updatedAt: ahora,
+      };
+      storeMov.put(movRecord);
     };
 
-    tx.oncomplete = () => resolve(ajustada);
+    tx.oncomplete = () => resolve({ finRecord, movRecord });
   });
+
+  await enqueueOutbox({ store: 'finanzas', recordId: finRecord.id, operacion: 'put', payload: finRecord, updatedAt: finRecord.updatedAt });
+  await enqueueOutbox({ store: 'movimientosFinanzas', recordId: movRecord.id, operacion: 'put', payload: movRecord, updatedAt: movRecord.updatedAt });
+
+  return finRecord;
 }
 
 /**
@@ -79,25 +90,30 @@ export async function ajustarCaja(nuevoValor) {
 export async function aplicarMovimiento({ tipo, monto, origen = null, destino = null, concepto = '', refId = null }) {
   const db = await openDB();
 
-  return new Promise((resolve, reject) => {
+  const { finRecord, movRecord } = await new Promise((resolve, reject) => {
     const tx = db.transaction(['finanzas', 'movimientosFinanzas'], 'readwrite');
     tx.onerror = () => reject(tx.error);
 
     const storeFin = tx.objectStore('finanzas');
     const storeMov = tx.objectStore('movimientosFinanzas');
+    let finRecord = null;
+    let movRecord = null;
 
     const reqFin = storeFin.get(FINANZAS_ID);
     reqFin.onsuccess = () => {
+      const ahora = new Date().toISOString();
       const fin = reqFin.result ?? { id: FINANZAS_ID, caja: 0, fondo: 0 };
 
       if (origen === 'caja')  fin.caja  = (fin.caja  ?? 0) - monto;
       if (origen === 'fondo') fin.fondo = (fin.fondo ?? 0) - monto;
       if (destino === 'caja') fin.caja  = (fin.caja  ?? 0) + monto;
       if (destino === 'fondo') fin.fondo = (fin.fondo ?? 0) + monto;
-      fin.actualizadoEn = new Date().toISOString();
+      fin.actualizadoEn = ahora;
+      fin.updatedAt = ahora;
+      finRecord = fin;
 
       storeFin.put(fin);
-      storeMov.put({
+      movRecord = {
         id:       `mov_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         tipo,
         monto,
@@ -106,12 +122,17 @@ export async function aplicarMovimiento({ tipo, monto, origen = null, destino = 
         concepto,
         refId:    refId ?? null,
         fecha:    hoy(),
-        creadoEn: new Date().toISOString(),
-      });
+        creadoEn: ahora,
+        updatedAt: ahora,
+      };
+      storeMov.put(movRecord);
     };
 
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => resolve({ finRecord, movRecord });
   });
+
+  await enqueueOutbox({ store: 'finanzas', recordId: finRecord.id, operacion: 'put', payload: finRecord, updatedAt: finRecord.updatedAt });
+  await enqueueOutbox({ store: 'movimientosFinanzas', recordId: movRecord.id, operacion: 'put', payload: movRecord, updatedAt: movRecord.updatedAt });
 }
 
 /**

@@ -2,13 +2,14 @@
  * schema.js — Nombre/versión de la base, apertura de la conexión y migraciones de IndexedDB.
  *
  * Parte del módulo db (ver db.js, que reexporta la API pública).
- * Versión de esquema: 9
+ * Versión de esquema: 10
  * Object Stores: productos, insumos, costos, ventas, detalleVenta, producciones,
- *                recetas, perfiles, finanzas, movimientosFinanzas, clientes, pedidos
+ *                recetas, perfiles, finanzas, movimientosFinanzas, clientes, pedidos,
+ *                comprasInsumos, syncOutbox
  */
 
 const DB_NAME    = 'TamalitosAPP';
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 
 // Singleton de la conexión a la base de datos
 let _db = null;
@@ -146,6 +147,12 @@ function _crearEsquema(db, oldVersion, tx) {
     store.createIndex('insumoId',    'insumoId',    { unique: false });
   }
 
+  // ── Outbox de sincronización (cola local de cambios) ─────────
+  // { id, store, recordId, operacion: 'put'|'delete', payload, updatedAt, deviceId, creadoEn }
+  if (!db.objectStoreNames.contains('syncOutbox')) {
+    db.createObjectStore('syncOutbox', { keyPath: 'id' });
+  }
+
   // Migración v2 → v3: perfil "General" + backfill de ventas
   if (oldVersion < 3 && tx) {
     _migrarV3(tx);
@@ -176,6 +183,11 @@ function _crearEsquema(db, oldVersion, tx) {
     _migrarV9(tx);
   }
 
+  // Migración v9 → v10: backfill del campo canónico `updatedAt` para sync
+  if (oldVersion < 10 && tx) {
+    _migrarV10(tx);
+  }
+
   console.log('[DB] Esquema creado/actualizado correctamente.');
 }
 
@@ -197,22 +209,59 @@ function _migrarV8(tx) {
  *  - Quita `cantidad` y `costoUnitario` de los insumos: ya nadie los lee y sólo
  *    ensuciaban el respaldo y la hoja de cálculo. El precio por ciclo vive en
  *    comprasInsumos y no se toca.
+ *  - La mutación de registros se mueve a _migrarV10 (una sola pasada por store).
  */
 function _migrarV9(tx) {
-  const store = tx.objectStore('insumos');
-  const req = store.openCursor();
-  req.onsuccess = () => {
-    const cursor = req.result;
-    if (!cursor) return;
-    const insumo = cursor.value;
-    if ('cantidad' in insumo || 'costoUnitario' in insumo) {
-      delete insumo.cantidad;
-      delete insumo.costoUnitario;
-      delete insumo.actualizadoEn;
-      cursor.update(insumo);
-    }
-    cursor.continue();
-  };
+  // Sin trabajo propio: la homologación de insumos vive en _migrarV10.
+}
+
+// Stores de datos que participan en la sincronización incremental.
+const STORES_SYNC = [
+  'productos', 'insumos', 'costos', 'ventas', 'detalleVenta', 'producciones',
+  'recetas', 'perfiles', 'finanzas', 'movimientosFinanzas', 'clientes',
+  'pedidos', 'comprasInsumos',
+];
+
+/**
+ * Migración v9 → v10:
+ *  - Backfill del campo canónico `updatedAt` en todos los stores de datos.
+ *    Si un registro no tiene `actualizadoEn`, se copia `creadoEn` (o el ISO
+ *    actual) para que LWW tenga siempre una marca comparable.
+ *  - Consolida en una única pasada por store las mutaciones de registros que
+ *    antes hacían _migrarV7 (alcance de costos) y _migrarV9 (insumos fuera de
+ *    inventario/costo), para no abrir dos cursores sobre el mismo store en la
+ *    misma transacción (se pisaban entre sí).
+ */
+function _migrarV10(tx) {
+  for (const nombre of STORES_SYNC) {
+    const store = tx.objectStore(nombre);
+    const req = store.openCursor();
+    req.onsuccess = () => {
+      const cursor = req.result;
+      if (!cursor) return;
+      const record = cursor.value;
+
+      // Homologación de v7: los costos sin alcance quedan como gasto general o de producto.
+      if (nombre === 'costos' && record.alcance === undefined) {
+        record.alcance = record.productoId ? 'producto' : 'general';
+      }
+
+      // Homologación de v9: los insumos dejan de llevar inventario y costo unitario.
+      if (nombre === 'insumos') {
+        delete record.cantidad;
+        delete record.costoUnitario;
+        delete record.actualizadoEn;
+      }
+
+      // Backfill de v10: marca canónica para LWW.
+      if (!record.updatedAt) {
+        record.updatedAt = record.actualizadoEn || record.creadoEn || new Date().toISOString();
+      }
+
+      cursor.update(record);
+      cursor.continue();
+    };
+  }
 }
 
 /**
@@ -225,18 +274,7 @@ function _migrarV7(tx) {
   if (!costos.indexNames.contains('productoId')) {
     costos.createIndex('productoId', 'productoId', { unique: false });
   }
-  const req = costos.openCursor();
-  req.onsuccess = () => {
-    const cursor = req.result;
-    if (cursor) {
-      const costo = cursor.value;
-      if (costo.alcance === undefined) {
-        costo.alcance = costo.productoId ? 'producto' : 'general';
-        cursor.update(costo);
-      }
-      cursor.continue();
-    }
-  };
+  // El backfill de `alcance` se mueve a _migrarV10 (una sola pasada por store).
 }
 
 /**

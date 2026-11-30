@@ -4,6 +4,7 @@
  * Parte del módulo db (ver db.js, que reexporta la API pública).
  */
 import { openDB } from './schema.js';
+import { enqueueOutbox } from './outbox.js';
 
 // ══════════════════════════════════════════════════════════
 // HELPERS INTERNOS
@@ -73,13 +74,13 @@ export async function getById(storeName, id) {
 }
 
 /**
- * Inserta o actualiza un registro (upsert).
- * Si el registro no tiene 'id', genera uno automáticamente.
+ * Inserta o actualiza un registro (upsert) sin encolar outbox ni sellar updatedAt.
+ * Para aplicar deltas remotos sin generar eco en el outbox.
  * @param {string} storeName
  * @param {Object} record
  * @returns {Promise<string>} — id del registro guardado
  */
-export async function put(storeName, record) {
+export async function putRaw(storeName, record) {
   if (!record.id) {
     record.id = `${storeName.slice(0, 4)}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   }
@@ -89,14 +90,54 @@ export async function put(storeName, record) {
 }
 
 /**
+ * Inserta o actualiza un registro (upsert).
+ * Si el registro no tiene 'id', genera uno automáticamente.
+ * Encadena el cambio en el outbox de sincronización.
+ * @param {string} storeName
+ * @param {Object} record
+ * @returns {Promise<string>} — id del registro guardado
+ */
+export async function put(storeName, record) {
+  // Toda escritura local es un evento nuevo: sella su marca LWW al momento del cambio.
+  record.updatedAt = new Date().toISOString();
+  const id = await putRaw(storeName, record);
+  await enqueueOutbox({
+    store: storeName,
+    recordId: id,
+    operacion: 'put',
+    payload: record,
+    updatedAt: record.updatedAt,
+  });
+  return id;
+}
+
+/**
+ * Elimina un registro sin encolar tombstone (para aplicar deltas remotos).
+ * @param {string} storeName
+ * @param {string} id
+ * @returns {Promise<void>}
+ */
+export async function removeRaw(storeName, id) {
+  const store = await _writeStore(storeName);
+  return _promisify(store.delete(id));
+}
+
+/**
  * Elimina un registro por su clave primaria.
+ * Encadena un tombstone en el outbox para propagar el borrado físico.
  * @param {string} storeName
  * @param {string} id
  * @returns {Promise<void>}
  */
 export async function remove(storeName, id) {
-  const store = await _writeStore(storeName);
-  return _promisify(store.delete(id));
+  await removeRaw(storeName, id);
+  await enqueueOutbox({
+    store: storeName,
+    recordId: id,
+    operacion: 'delete',
+    payload: null,
+    updatedAt: new Date().toISOString(),
+  });
 }
 
 /**
